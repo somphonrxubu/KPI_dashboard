@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบติดตามตัวชี้วัด แผนยุทธศาสตร์ รพ.กุสุมาลย์</title>
+    
+    <!-- Fonts: Noto Sans Thai -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Tailwind Config for Custom Colors and Fonts -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans Thai"', 'sans-serif'],
+                    },
+                    colors: {
+                        moph: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- PapaParse for CSV reading -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    
+    <!-- Chart.js for visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+
+    <style>
+        body {
+            background-color: #f8fafc;
+        }
+        /* Custom scrollbar for table */
+        .table-container::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        
+        /* Spinner Animation */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #16a34a;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased font-sans flex flex-col min-h-screen">
+
+    <!-- Navbar -->
+    <nav class="bg-gradient-to-r from-moph-800 to-moph-600 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white text-moph-700 p-2 rounded-full w-10 h-10 flex items-center justify-center shadow-inner">
+                        <i class="fa-solid fa-chart-line text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-lg leading-tight">สรุปตัวชี้วัดตามแผนยุทธศาสตร์</h1>
+                        <p class="text-xs text-moph-100 opacity-90">โรงพยาบาลกุสุมาลย์ จังหวัดสกลนคร</p>
+                    </div>
+                </div>
+                <div class="hidden md:block">
+                    <span class="bg-white/20 text-white text-xs px-3 py-1.5 rounded-full backdrop-blur-sm border border-white/30 flex items-center gap-2">
+                        <span class="relative flex h-2 w-2">
+                          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-300 opacity-75"></span>
+                          <span class="relative inline-flex rounded-full h-2 w-2 bg-green-400"></span>
+                        </span>
+                        <span id="currentDateDisplay">23 พฤษภาคม 2569</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Header Section -->
+        <div class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+            <div>
+                <h2 class="text-xl font-bold text-slate-800">KPI Dashboard</h2>
+                <p class="text-slate-500 mt-1" id="dashboardSubtitle">ปีงบประมาณ 2569</p>
+            </div>
+            <select id="yearFilter" onchange="applyYearFilter()" class="bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 px-4 py-2 rounded-lg shadow-sm text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-moph-500 cursor-pointer">
+                <option value="2569" selected>ปีงบประมาณ 2569</option>
+                <option value="2568">ปีงบประมาณ 2568</option>
+                <option value="2567">ปีงบประมาณ 2567</option>
+            </select>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loadingState" class="flex flex-col items-center justify-center py-20">
+            <div class="loader mb-4"></div>
+            <p class="text-slate-500 font-medium animate-pulse">กำลังดึงข้อมูลจากระบบ...</p>
+        </div>
+
+        <!-- Error State -->
+        <div id="errorState" class="hidden bg-red-50 border border-red-200 text-red-600 px-6 py-8 rounded-xl text-center mb-8">
+            <i class="fa-solid fa-triangle-exclamation text-4xl mb-3"></i>
+            <h3 class="text-lg font-bold">ไม่สามารถดึงข้อมูลได้</h3>
+            <p class="text-sm mt-1 mb-4">กรุณาตรวจสอบการตั้งค่า "เผยแพร่ทางเว็บ (Publish to web)" ใน Google Sheet ของคุณ</p>
+            <button onclick="loadData()" class="bg-red-100 hover:bg-red-200 text-red-700 px-4 py-2 rounded-lg text-sm font-medium transition">ลองใหม่อีกครั้ง</button>
+        </div>
+
+        <!-- Dashboard Content (Hidden until data is loaded) -->
+        <div id="dashboardContent" class="hidden space-y-6">
+            
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <!-- Card 1: ทั้งหมด -->
+                <div class="bg-gradient-to-br from-blue-500 to-blue-700 rounded-xl shadow-md hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-4 md:p-5 flex flex-col relative overflow-hidden group h-full text-white">
+                    <div class="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform duration-300">
+                        <i class="fa-solid fa-list-check text-8xl"></i>
+                    </div>
+                    <!-- Icon Top Right -->
+                    <div class="absolute top-4 right-4 bg-white/20 w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center backdrop-blur-sm shadow-inner">
+                        <i class="fa-solid fa-list-check text-sm md:text-base"></i>
+                    </div>
+                    <div class="mb-1 relative z-10">
+                        <p class="text-sm font-bold drop-shadow-sm">ทั้งหมด</p>
+                    </div>
+                    <div class="relative z-10 flex flex-col flex-grow justify-end mt-2 md:mt-4">
+                        <div class="flex items-baseline gap-1.5 flex-wrap">
+                            <h3 class="text-3xl font-extrabold drop-shadow-md" id="statTotal">-</h3>
+                            <span class="text-xs font-medium opacity-90">ตัวชี้วัด</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Card 2: ผ่านเกณฑ์ -->
+                <div class="bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-xl shadow-md hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-4 md:p-5 flex flex-col relative overflow-hidden group h-full text-white">
+                    <div class="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform duration-300">
+                        <i class="fa-solid fa-circle-check text-8xl"></i>
+                    </div>
+                    <!-- Icon Top Right -->
+                    <div class="absolute top-4 right-4 bg-white/20 w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center backdrop-blur-sm shadow-inner">
+                        <i class="fa-solid fa-check text-sm md:text-base"></i>
+                    </div>
+                    <div class="mb-1 relative z-10">
+                        <p class="text-sm font-bold drop-shadow-sm">ผ่านเกณฑ์</p>
+                    </div>
+                    <div class="relative z-10 flex flex-col flex-grow justify-end mt-2 md:mt-4">
+                        <div class="flex items-baseline gap-1.5 flex-wrap">
+                            <h3 class="text-3xl font-extrabold drop-shadow-md" id="statPassed">-</h3>
+                            <span class="text-xs font-medium opacity-90">ตัวชี้วัด</span>
+                            <span class="bg-white text-emerald-600 px-1.5 py-0.5 rounded text-[11px] font-bold shadow-sm" id="statPassedPercent">-%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 3: ไม่ผ่านเกณฑ์ -->
+                <div class="bg-gradient-to-br from-red-500 to-red-700 rounded-xl shadow-md hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-4 md:p-5 flex flex-col relative overflow-hidden group h-full text-white">
+                    <div class="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform duration-300">
+                        <i class="fa-solid fa-circle-xmark text-8xl"></i>
+                    </div>
+                    <!-- Icon Top Right -->
+                    <div class="absolute top-4 right-4 bg-white/20 w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center backdrop-blur-sm shadow-inner">
+                        <i class="fa-solid fa-xmark text-sm md:text-base"></i>
+                    </div>
+                    <div class="mb-1 relative z-10">
+                        <p class="text-sm font-bold drop-shadow-sm">ไม่ผ่านเกณฑ์</p>
+                    </div>
+                    <div class="relative z-10 flex flex-col flex-grow justify-end mt-2 md:mt-4">
+                        <div class="flex items-baseline gap-1.5 flex-wrap">
+                            <h3 class="text-3xl font-extrabold drop-shadow-md" id="statFailed">-</h3>
+                            <span class="text-xs font-medium opacity-90">ตัวชี้วัด</span>
+                            <span class="bg-white text-red-600 px-1.5 py-0.5 rounded text-[11px] font-bold shadow-sm" id="statFailedPercent">-%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 4: รอประเมิน -->
+                <div class="bg-gradient-to-br from-amber-500 to-amber-600 rounded-xl shadow-md hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-4 md:p-5 flex flex-col relative overflow-hidden group h-full text-white">
+                    <div class="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform duration-300">
+                        <i class="fa-solid fa-clock text-8xl"></i>
+                    </div>
+                    <!-- Icon Top Right -->
+                    <div class="absolute top-4 right-4 bg-white/20 w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center backdrop-blur-sm shadow-inner">
+                        <i class="fa-solid fa-clock text-sm md:text-base"></i>
+                    </div>
+                    <div class="mb-1 relative z-10">
+                        <p class="text-sm font-bold drop-shadow-sm">รอประเมิน</p>
+                    </div>
+                    <div class="relative z-10 flex flex-col flex-grow justify-end mt-2 md:mt-4">
+                        <div class="flex items-baseline gap-1.5 flex-wrap">
+                            <h3 class="text-3xl font-extrabold drop-shadow-md" id="statPending">-</h3>
+                            <span class="text-xs font-medium opacity-90">ตัวชี้วัด</span>
+                            <span class="bg-white text-amber-600 px-1.5 py-0.5 rounded text-[11px] font-bold shadow-sm" id="statPendingPercent">-%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Doughnut Chart -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex flex-col">
+                    <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-pie text-moph-600"></i> ภาพรวมสถานะตัวชี้วัด
+                    </h3>
+                    <div class="relative flex-grow flex items-center justify-center min-h-[250px]">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Bar Chart -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 lg:col-span-2 flex flex-col">
+                    <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-column text-moph-600"></i> ผลการดำเนินงานตามยุทธศาสตร์ 4 ด้าน
+                    </h3>
+                    <div class="relative flex-grow w-full min-h-[250px]">
+                        <canvas id="strategyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tactic Bar Chart (Full Width) -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex flex-col mb-2">
+                <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-moph-600"></i> ผลการดำเนินงานตามกลยุทธ์
+                </h3>
+                <div class="relative flex-grow w-full min-h-[300px]">
+                    <canvas id="tacticChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Data Table Section -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden flex flex-col">
+                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-4 bg-slate-50/50">
+                    <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-moph-600"></i> รายละเอียดตัวชี้วัด
+                    </h3>
+                    
+                    <!-- Search Box -->
+                    <div class="relative w-full sm:w-72">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-magnifying-glass text-slate-400 text-sm"></i>
+                        </div>
+                        <input type="text" id="searchInput" class="block w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-moph-500 focus:border-moph-500 transition-colors bg-white" placeholder="ค้นหาตัวชี้วัด, ยุทธศาสตร์...">
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto table-container max-h-[600px]">
+                    <table class="min-w-full divide-y divide-slate-200">
+                        <thead class="bg-slate-50 sticky top-0 z-10 shadow-sm">
+                            <tr id="tableHeader">
+                                <!-- Headers injected via JS -->
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody" class="bg-white divide-y divide-slate-100 text-sm">
+                            <!-- Rows injected via JS -->
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Pagination / Footer Info -->
+                <div class="p-4 border-t border-slate-100 bg-slate-50/50 text-sm text-slate-500 flex justify-between items-center">
+                    <span id="showingText">แสดงข้อมูล 0 รายการ</span>
+                    <button onclick="downloadCSV()" class="text-moph-600 hover:text-moph-800 font-medium flex items-center gap-1 transition">
+                        <i class="fa-solid fa-download"></i> ส่งออกข้อมูล
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="bg-slate-800 text-slate-400 py-6 text-center text-sm">
+        <p>© 2026 โรงพยาบาลกุสุมาลย์ จังหวัดสกลนคร</p>
+    </footer>
+
+    <script>
+        // Data URL from Google Sheets (CSV format)
+        const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR8LUj59UTHpsTLdNGJ_4H7hhZBOcObc9Pj2zpCkPdH_16XHthS26ELZw3EsvtLgvXUNkrzHmWj4Wv2/pub?gid=0&single=true&output=csv';
+        
+        // Global variables
+        let globalData = [];
+        let globalHeaders = [];
+        let statusChartInstance = null;
+        let strategyChartInstance = null;
+        let tacticChartInstance = null;
+
+        // Register ChartDataLabels plugin
+        Chart.register(ChartDataLabels);
+
+        // Utility: Smart Evaluate Target vs Result
+        function evaluateStatus(targetStr, resultStr) {
+            if (!resultStr || resultStr.trim() === '' || resultStr.trim() === '-' || resultStr.includes('รอ')) return 'pending';
+            
+            // Explicit keywords in result bypass math
+            if (resultStr.includes('ไม่ผ่าน') || resultStr.includes('ตกเกณฑ์')) return 'failed';
+            if (resultStr.includes('ผ่าน') || resultStr.includes('บรรลุ') || resultStr.includes('สำเร็จ')) return 'passed';
+
+            let tStr = String(targetStr).toLowerCase().replace(/,/g, '').trim();
+            let rStr = String(resultStr).toLowerCase().replace(/,/g, '').trim();
+
+            if (tStr === rStr) return 'passed';
+
+            const rMatch = rStr.match(/-?\d+(\.\d+)?/);
+            const tMatch = tStr.match(/-?\d+(\.\d+)?/);
+
+            if (rMatch && tMatch) {
+                const rNum = parseFloat(rMatch[0]);
+                const tNum = parseFloat(tMatch[0]);
+
+                let operator = '>='; // Default for most KPIs
+                
+                if (tStr.includes('<=') || tStr.includes('≤') || tStr.includes('ไม่เกิน')) operator = '<=';
+                else if (tStr.includes('<') || tStr.includes('น้อยกว่า') || tStr.includes('ลดลง')) operator = '<';
+                else if (tStr.includes('>=') || tStr.includes('≥') || tStr.includes('ไม่น้อยกว่า') || tStr.includes('ตั้งแต่')) operator = '>=';
+                else if (tStr.includes('>') || tStr.includes('มากกว่า')) operator = '>';
+                else if (tStr.includes('=') || tStr.includes('เท่ากับ') || tStr === '0' || tStr === '100') operator = '==';
+                else {
+                    if (tNum === 0) operator = '<='; // e.g. Death rate Target: 0 means <= 0
+                }
+
+                switch(operator) {
+                    case '>=': return rNum >= tNum ? 'passed' : 'failed';
+                    case '>': return rNum > tNum ? 'passed' : 'failed';
+                    case '<=': return rNum <= tNum ? 'passed' : 'failed';
+                    case '<': return rNum < tNum ? 'passed' : 'failed';
+                    case '==': return rNum === tNum ? 'passed' : 'failed';
+                }
+            }
+            return 'unknown';
+        }
+
+        // Utility: Classify Status based on keywords in cell value
+        function classifyStatus(valueStr) {
+            if (!valueStr) return 'pending';
+            const val = String(valueStr).toLowerCase();
+            
+            if (val.includes('ผ่าน') && !val.includes('ไม่')) return 'passed';
+            if (val.includes('บรรลุ') || val.includes('สำเร็จ')) return 'passed';
+            
+            if (val.includes('ไม่ผ่าน') || val.includes('ตกเกณฑ์')) return 'failed';
+            
+            if (val.includes('รอ') || val.includes('กำลังดำเนินการ') || val === '-' || val.trim() === '') return 'pending';
+            
+            return 'unknown'; // Needs manual interpretation
+        }
+
+        // Initialize App
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            
+            const date = new Date();
+            const thaiMonths = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+            const dateStr = `${date.getDate()} ${thaiMonths[date.getMonth()]} ${date.getFullYear() + 543}`;
+            const dateDisplay = document.getElementById('currentDateDisplay');
+            if (dateDisplay) dateDisplay.textContent = dateStr;
+
+            // Setup Search listener
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                applyYearFilter(e.target.value);
+            });
+        });
+
+        async function loadData() {
+            // Show loading
+            document.getElementById('loadingState').classList.remove('hidden');
+            document.getElementById('errorState').classList.add('hidden');
+            document.getElementById('dashboardContent').classList.add('hidden');
+
+            try {
+                const response = await fetch(CSV_URL, { cache: "no-store" });
+                if (!response.ok) throw new Error('Network response was not ok');
+                const csvText = await response.text();
+                
+                // Parse CSV using PapaParse
+                Papa.parse(csvText, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: function(results) {
+                        if(results.errors.length > 0 && results.data.length === 0) {
+                            showError();
+                            return;
+                        }
+                        globalHeaders = results.meta.fields;
+                        globalData = results.data;
+                        
+                        // เริ่มต้นประมวลผลข้อมูลตามปีที่เลือกปัจจุบัน
+                        applyYearFilter();
+                    },
+                    error: function(error) {
+                        console.error('Parse Error:', error);
+                        showError();
+                    }
+                });
+            } catch (error) {
+                console.error('Fetch Error:', error);
+                showError();
+            }
+        }
+
+        function showError() {
+            document.getElementById('loadingState').classList.add('hidden');
+            document.getElementById('errorState').classList.remove('hidden');
+        }
+
+        function updateSummaryCards(stats) {
+            // Animation for numbers
+            animateValue("statTotal", parseInt(document.getElementById("statTotal").innerText) || 0, stats.total, 800);
+            animateValue("statPassed", parseInt(document.getElementById("statPassed").innerText) || 0, stats.passed, 800);
+            animateValue("statFailed", parseInt(document.getElementById("statFailed").innerText) || 0, stats.failed, 800);
+            animateValue("statPending", parseInt(document.getElementById("statPending").innerText) || 0, stats.pending, 800);
+
+            // Calculate and display percentages
+            const total = stats.total > 0 ? stats.total : 1; // Prevent division by zero
+            const passedPercent = ((stats.passed / total) * 100).toFixed(1);
+            const failedPercent = ((stats.failed / total) * 100).toFixed(1);
+            const pendingPercent = ((stats.pending / total) * 100).toFixed(1);
+
+            const elPassedPercent = document.getElementById('statPassedPercent');
+            if (elPassedPercent) elPassedPercent.textContent = passedPercent + '%';
+
+            const elFailedPercent = document.getElementById('statFailedPercent');
+            if (elFailedPercent) elFailedPercent.textContent = failedPercent + '%';
+
+            const elPendingPercent = document.getElementById('statPendingPercent');
+            if (elPendingPercent) elPendingPercent.textContent = pendingPercent + '%';
+        }
+
+        function renderTable(data, searchTerm, activeYearShort) {
+            const tableHeader = document.getElementById('tableHeader');
+            const tableBody = document.getElementById('tableBody');
+            
+            // Render Headers
+            tableHeader.innerHTML = '';
+            
+            // ค้นหาคอลัมน์ที่ต้องการซ่อนและนำไปรวมกัน
+            let stratCol = globalHeaders.find(h => h.includes('ยุทธศาสตร์'));
+            let tacticCol = globalHeaders.find(h => h.includes('กลยุทธ์'));
+            let indicatorCol = globalHeaders.find(h => h.includes('ตัวชี้วัด') || h.includes('ชื่อ'));
+            
+            const colsToHide = [];
+            if(stratCol) colsToHide.push(stratCol);
+            if(tacticCol) colsToHide.push(tacticCol);
+
+            globalHeaders.forEach(header => {
+                if (!colsToHide.includes(header)) {
+                    // 1. เปลี่ยนชื่อคอลัมน์ปีงบประมาณ
+                    let displayHeader = header;
+                    if (header.includes('67')) displayHeader = 'ปีงบ 2567';
+                    else if (header.includes('68')) displayHeader = 'ปีงบ 2568';
+                    else if (header.includes('69')) displayHeader = 'ปีงบ 2569';
+
+                    // 2. ตรวจสอบว่าคอลัมน์นี้ต้องจัดกึ่งกลางหรือไม่
+                    let isCenterCol = ['ที่', 'ลำดับ', 'เป้าหมาย', 'ปีงบ 2567', 'ปีงบ 2568', 'ปีงบ 2569'].includes(displayHeader.trim());
+                    let alignClass = isCenterCol ? "text-center" : "text-left";
+
+                    let thClass = `px-4 py-3 ${alignClass} text-xs font-semibold text-slate-600 uppercase tracking-wider`;
+                    
+                    if (displayHeader.trim() === 'ที่' || displayHeader.trim() === 'ลำดับ') {
+                        thClass += " w-12 min-w-[50px]"; 
+                    } else if (header === indicatorCol) {
+                        thClass += " w-4/12 min-w-[250px]"; 
+                    } else if (displayHeader.trim() === 'เป้าหมาย') {
+                        thClass += " w-2/12 min-w-[100px]";
+                    } else {
+                        thClass += " w-[10%] min-w-[90px]"; 
+                    }
+                    tableHeader.innerHTML += `<th class="${thClass}">${displayHeader}</th>`;
+                }
+            });
+
+            // เพิ่มคอลัมน์ "สถานะ" ไว้ทางขวามือสุด
+            tableHeader.innerHTML += `<th class="px-4 py-3 text-center text-xs font-semibold text-slate-600 uppercase tracking-wider w-24 min-w-[100px] border-l border-slate-200 bg-slate-100/50">สถานะ</th>`;
+
+            // Filter Data (ค้นหาคำ)
+            const term = searchTerm.toLowerCase().trim();
+            const filteredData = data.filter(row => {
+                return Object.values(row).some(val => String(val).toLowerCase().includes(term));
+            });
+
+            // Render Rows
+            tableBody.innerHTML = '';
+            if (filteredData.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="${globalHeaders.length + 1 - colsToHide.length}" class="px-6 py-10 text-center text-slate-500">ไม่พบข้อมูลที่ค้นหา</td></tr>`;
+            } else {
+                filteredData.forEach((row, index) => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-0";
+                    
+                    // ดึงสถานะที่คำนวณไว้แล้วตามปีที่เลือกมาใช้
+                    const status = row._calculatedStatus || 'pending';
+                    let statusHtml = '';
+                    
+                    if (status === 'passed') {
+                        statusHtml = `<td class="px-4 py-3 whitespace-nowrap text-center align-top border-l border-slate-100 bg-emerald-50/30 pt-4"><span class="text-emerald-600 bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-md shadow-sm" title="ผ่าน"><i class="fa-solid fa-check"></i> ผ่าน</span></td>`;
+                    } else if (status === 'failed') {
+                        statusHtml = `<td class="px-4 py-3 whitespace-nowrap text-center align-top border-l border-slate-100 bg-red-50/30 pt-4"><span class="text-red-600 bg-red-100 border border-red-200 px-2 py-1 rounded-md shadow-sm" title="ไม่ผ่าน"><i class="fa-solid fa-xmark"></i> ไม่ผ่าน</span></td>`;
+                    } else {
+                        statusHtml = `<td class="px-4 py-3 whitespace-nowrap text-center align-top border-l border-slate-100 bg-amber-50/30 pt-4"><span class="text-amber-600 bg-amber-100 border border-amber-200 px-2 py-1 rounded-md shadow-sm text-xs" title="รอประเมิน"><i class="fa-solid fa-clock"></i> รอประเมิน</span></td>`;
+                    }
+
+                    // Render cells
+                    globalHeaders.forEach(header => {
+                        if (colsToHide.includes(header)) return;
+
+                        let cellValue = row[header] || '-';
+                        
+                        // 1. เปลี่ยนชื่อคอลัมน์ชั่วคราวเพื่อเช็คเงื่อนไขการจัดกึ่งกลาง
+                        let displayHeader = header;
+                        if (header.includes('67')) displayHeader = 'ปีงบ 2567';
+                        else if (header.includes('68')) displayHeader = 'ปีงบ 2568';
+                        else if (header.includes('69')) displayHeader = 'ปีงบ 2569';
+
+                        let isCenterCol = ['ที่', 'ลำดับ', 'เป้าหมาย', 'ปีงบ 2567', 'ปีงบ 2568', 'ปีงบ 2569'].includes(displayHeader.trim());
+                        let alignClass = isCenterCol ? "text-center" : "text-left";
+                        
+                        // ไฮไลต์คอลัมน์ที่เป็นของปีงบประมาณที่เลือกให้เป็นตัวหนา
+                        let isCurrentYearCol = header.includes(activeYearShort);
+                        let textWeightClass = isCurrentYearCol ? "font-bold text-moph-700 bg-moph-50/50" : "text-slate-700";
+                        
+                        if (displayHeader.trim() === 'ที่' || displayHeader.trim() === 'ลำดับ') {
+                            tr.innerHTML += `<td class="px-2 py-4 text-slate-500 align-top text-center">${cellValue}</td>`;
+                        } else if (header === indicatorCol) {
+                            let badges = [];
+                            if (stratCol && row[stratCol] && row[stratCol] !== '-') {
+                                badges.push(`<span class="inline-block bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-[10px] font-medium leading-tight border border-emerald-200">${row[stratCol]}</span>`);
+                            }
+                            if (tacticCol && row[tacticCol] && row[tacticCol] !== '-') {
+                                badges.push(`<span class="inline-block bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[10px] font-medium leading-tight border border-amber-200">${row[tacticCol]}</span>`);
+                            }
+                            
+                            let subHtml = badges.length > 0 ? `<div class="mt-2 flex flex-wrap gap-1.5 w-full">${badges.join('')}</div>` : '';
+                            tr.innerHTML += `<td class="px-4 py-4 text-slate-800 whitespace-normal align-top"><div class="text-sm font-normal mb-1 leading-relaxed">${cellValue}</div>${subHtml}</td>`;
+                        } else {
+                            if(cellValue.length > 80) cellValue = `<span title="${cellValue}">${cellValue.substring(0, 80)}...</span>`;
+                            tr.innerHTML += `<td class="px-4 py-4 align-top ${textWeightClass} ${alignClass}">${cellValue}</td>`;
+                        }
+                    });
+                    
+                    tr.innerHTML += statusHtml;
+                    tableBody.appendChild(tr);
+                });
+            }
+            
+            document.getElementById('showingText').textContent = `แสดงข้อมูล ${filteredData.length} จาก ${data.length} รายการ`;
+        }
+
+        function renderCharts(stats, strategyStats, tacticStats) {
+            // Destroy existing charts to prevent memory leaks on reload
+            if (statusChartInstance) statusChartInstance.destroy();
+            if (strategyChartInstance) strategyChartInstance.destroy();
+            if (tacticChartInstance) tacticChartInstance.destroy();
+
+            // 1. Status Doughnut Chart
+            const ctxStatus = document.getElementById('statusChart').getContext('2d');
+            statusChartInstance = new Chart(ctxStatus, {
+                type: 'doughnut',
+                data: {
+                    labels: ['ผ่านเกณฑ์', 'ไม่ผ่านเกณฑ์', 'รอประเมิน'],
+                    datasets: [{
+                        data: [stats.passed, stats.failed, stats.pending],
+                        backgroundColor: ['#10b981', '#ef4444', '#f59e0b'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            display: true,
+                            position: 'bottom',
+                            labels: { font: { family: 'Noto Sans Thai' }, usePointStyle: true, padding: 20 }
+                        },
+                        tooltip: { titleFont: { family: 'Noto Sans Thai' }, bodyFont: { family: 'Noto Sans Thai' } },
+                        datalabels: {
+                            color: '#ffffff',
+                            font: { family: 'Noto Sans Thai', weight: 'bold', size: 14 },
+                            textStrokeColor: 'rgba(0, 0, 0, 0.4)',
+                            textStrokeWidth: 3,
+                            formatter: (value, ctx) => {
+                                let sum = 0;
+                                ctx.chart.data.datasets[0].data.forEach(data => { sum += data; });
+                                if (sum === 0) return '';
+                                let percentage = (value * 100 / sum).toFixed(1) + "%";
+                                return value > 0 ? percentage : '';
+                            }
+                        }
+                    },
+                    cutout: '65%'
+                }
+            });
+
+            // 2. Strategy Bar Chart
+            const stratLabels = ['ยุทธศาสตร์ที่ 1', 'ยุทธศาสตร์ที่ 2', 'ยุทธศาสตร์ที่ 3', 'ยุทธศาสตร์ที่ 4'];
+            const passedData = stratLabels.map(l => strategyStats[l].passed);
+            const failedData = stratLabels.map(l => strategyStats[l].failed);
+            const pendingData = stratLabels.map(l => strategyStats[l].pending);
+
+            const ctxStrategy = document.getElementById('strategyChart').getContext('2d');
+            strategyChartInstance = new Chart(ctxStrategy, {
+                type: 'bar',
+                data: {
+                    labels: stratLabels,
+                    datasets: [
+                        { label: 'ผ่านเกณฑ์', data: passedData, backgroundColor: '#10b981', borderRadius: 4 },
+                        { label: 'ไม่ผ่านเกณฑ์', data: failedData, backgroundColor: '#ef4444', borderRadius: 4 },
+                        { label: 'รอประเมิน', data: pendingData, backgroundColor: '#f59e0b', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 25 } },
+                    plugins: {
+                        legend: { 
+                            display: true,
+                            position: 'bottom',
+                            labels: { font: { family: 'Noto Sans Thai' }, usePointStyle: true, padding: 20 }
+                        },
+                        tooltip: { titleFont: { family: 'Noto Sans Thai' }, bodyFont: { family: 'Noto Sans Thai' } },
+                        datalabels: {
+                            color: '#475569',
+                            anchor: 'end',
+                            align: 'end',
+                            font: { family: 'Noto Sans Thai', weight: 'bold', size: 12 },
+                            formatter: (value) => value > 0 ? value : '' 
+                        }
+                    },
+                    scales: {
+                        y: { display: false },
+                        x: { 
+                            ticks: { 
+                                font: { family: 'Noto Sans Thai', weight: 'bold' },
+                                align: 'center'
+                            }, 
+                            grid: { display: false } 
+                        }
+                    }
+                }
+            });
+
+            // 3. Tactic Bar Chart (Full Width)
+            const tLabels = Object.keys(tacticStats).sort((a, b) => a.localeCompare(b, 'th', {numeric: true}));
+            const tPassed = tLabels.map(l => tacticStats[l].passed);
+            const tFailed = tLabels.map(l => tacticStats[l].failed);
+            const tPending = tLabels.map(l => tacticStats[l].pending);
+
+            const ctxTactic = document.getElementById('tacticChart').getContext('2d');
+            tacticChartInstance = new Chart(ctxTactic, {
+                type: 'bar',
+                data: {
+                    labels: tLabels,
+                    datasets: [
+                        { label: 'ผ่านเกณฑ์', data: tPassed, backgroundColor: '#10b981', borderRadius: 4 },
+                        { label: 'ไม่ผ่านเกณฑ์', data: tFailed, backgroundColor: '#ef4444', borderRadius: 4 },
+                        { label: 'รอประเมิน', data: tPending, backgroundColor: '#f59e0b', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 25 } },
+                    plugins: {
+                        legend: { 
+                            display: true,
+                            position: 'bottom',
+                            labels: { font: { family: 'Noto Sans Thai' }, usePointStyle: true, padding: 20 }
+                        },
+                        tooltip: { titleFont: { family: 'Noto Sans Thai' }, bodyFont: { family: 'Noto Sans Thai' } },
+                        datalabels: {
+                            color: '#475569',
+                            anchor: 'end',
+                            align: 'end',
+                            font: { family: 'Noto Sans Thai', weight: 'bold', size: 12 },
+                            formatter: (value) => value > 0 ? value : '' 
+                        }
+                    },
+                    scales: {
+                        x: { 
+                            ticks: { 
+                                font: { family: 'Noto Sans Thai', weight: 'bold' },
+                                align: 'center'
+                            }, 
+                            grid: { display: false } 
+                        },
+                        y: { display: false }
+                    }
+                }
+            });
+        }
+
+        // Helper: Number Animation
+        function animateValue(id, start, end, duration) {
+            if (start === end) {
+                document.getElementById(id).innerHTML = end;
+                return;
+            }
+            let range = end - start;
+            let current = start;
+            let increment = end > start ? 1 : -1;
+            let stepTime = Math.abs(Math.floor(duration / (range !== 0 ? range : 1)));
+            if(stepTime < 10) stepTime = 10;
+            let obj = document.getElementById(id);
+            if(!obj) return;
+            let timer = setInterval(function() {
+                current += increment;
+                obj.innerHTML = current;
+                if (current == end) {
+                    clearInterval(timer);
+                }
+            }, stepTime);
+        }
+
+        // Main Logic: Process Data based on selected year
+        function applyYearFilter(searchTermOverride = null) {
+            const selectedYear = document.getElementById('yearFilter').value;
+            const shortYear = selectedYear.slice(-2); // ตัดเหลือ '69', '68', '67'
+            
+            // อัปเดตข้อความ subtitle
+            document.getElementById('dashboardSubtitle').textContent = `ปีงบประมาณ ${selectedYear}`;
+            
+            const searchInput = document.getElementById('searchInput');
+            const searchTerm = searchTermOverride !== null ? searchTermOverride : searchInput.value;
+
+            // ค้นหาคอลัมน์ที่เกี่ยวข้องตามปีที่เลือก
+            const targetCol = globalHeaders.find(h => h.includes('เป้าหมาย'));
+            const resultCol = globalHeaders.find(h => h.includes(shortYear)); // หาคอลัมน์ผลงานของปีที่เลือก
+            const strategyCol = globalHeaders.find(h => h.includes('ยุทธศาสตร์'));
+            const tacticCol = globalHeaders.find(h => h.includes('กลยุทธ์'));
+
+            // ตัวแปรเก็บสถิติ
+            let stats = { total: globalData.length, passed: 0, failed: 0, pending: 0 };
+            let strategyStats = {
+                'ยุทธศาสตร์ที่ 1': { passed: 0, failed: 0, pending: 0 },
+                'ยุทธศาสตร์ที่ 2': { passed: 0, failed: 0, pending: 0 },
+                'ยุทธศาสตร์ที่ 3': { passed: 0, failed: 0, pending: 0 },
+                'ยุทธศาสตร์ที่ 4': { passed: 0, failed: 0, pending: 0 }
+            };
+            let tacticStats = {};
+
+            // Clone data เพื่อเก็บค่าสถานะชั่วคราว
+            let processedData = globalData.map(row => ({...row}));
+
+            processedData.forEach(row => {
+                let targetVal = targetCol ? row[targetCol] : '';
+                let resultVal = resultCol ? row[resultCol] : ''; // ดึงค่าจากคอลัมน์ของปีที่เลือก
+
+                // 1. ประเมินสถานะของปีที่เลือก
+                let rowStatus = evaluateStatus(targetVal, resultVal);
+                
+                // หากประเมินตัวเลขไม่ได้ ให้เช็คจากคำศัพท์ในช่องผลงานนั้นๆ
+                if (rowStatus === 'unknown') {
+                    rowStatus = classifyStatus(resultVal); 
+                }
+
+                row._calculatedStatus = rowStatus; // บันทึกสถานะไว้ใน row
+
+                // 2. นับสถิติภาพรวม
+                if (rowStatus === 'passed') stats.passed++;
+                else if (rowStatus === 'failed') stats.failed++;
+                else stats.pending++;
+
+                // 3. จัดกลุ่มตามยุทธศาสตร์
+                let stratGroup = null;
+                const rowStr = (strategyCol ? row[strategyCol] : Object.values(row).join(' ')).toLowerCase();
+                
+                if (rowStr.includes('ส่งเสริม') || rowStr.includes('ยุทธศาสตร์ที่ 1') || rowStr.includes('ยุทธศาสตร์ที่1')) stratGroup = 'ยุทธศาสตร์ที่ 1';
+                else if (rowStr.includes('บริการ') || rowStr.includes('ยุทธศาสตร์ที่ 2') || rowStr.includes('ยุทธศาสตร์ที่2')) stratGroup = 'ยุทธศาสตร์ที่ 2';
+                else if (rowStr.includes('บุคลากร') || rowStr.includes('ยุทธศาสตร์ที่ 3') || rowStr.includes('ยุทธศาสตร์ที่3')) stratGroup = 'ยุทธศาสตร์ที่ 3';
+                else if (rowStr.includes('บริหาร') || rowStr.includes('ยุทธศาสตร์ที่ 4') || rowStr.includes('ยุทธศาสตร์ที่4')) stratGroup = 'ยุทธศาสตร์ที่ 4';
+                else stratGroup = 'ยุทธศาสตร์ที่ 1'; // Default Fallback
+                
+                if (stratGroup && strategyStats[stratGroup]) {
+                    strategyStats[stratGroup][rowStatus]++;
+                }
+
+                // 4. จัดกลุ่มตามกลยุทธ์
+                let tVal = tacticCol && row[tacticCol] && row[tacticCol] !== '-' ? row[tacticCol].trim() : 'ไม่ระบุ';
+                let tLabel = tVal;
+                
+                if (tLabel !== 'ไม่ระบุ') {
+                    let sVal = row['ยุทธศาสตร์']?.replace(/[^1-4]/g, '') || '1';
+                    // เพิ่มรหัสยุทธศาสตร์นำหน้า เพื่อป้องกันชื่อกลยุทธ์ซ้ำกันข้ามยุทธศาสตร์ (เช่น ย.1 ก.1)
+                    if (!isNaN(tLabel)) {
+                        tLabel = `ย.${sVal} ก.${tLabel}`;
+                    } else if (!tLabel.includes('กลยุทธ์') && !tLabel.includes('ก.')) {
+                        tLabel = `ย.${sVal} ก.${tLabel}`;
+                    }
+                }
+                
+                if (!tacticStats[tLabel]) {
+                    tacticStats[tLabel] = { passed: 0, failed: 0, pending: 0 };
+                }
+                tacticStats[tLabel][rowStatus]++;
+            });
+
+            // อัปเดต UI ทั้งหมดด้วยข้อมูลใหม่
+            updateSummaryCards(stats);
+            renderCharts(stats, strategyStats, tacticStats);
+            
+            // ส่ง shortYear ไปด้วยเพื่อให้ไฮไลต์คอลัมน์ถูกต้อง
+            renderTable(processedData, searchTerm, shortYear);
+
+            document.getElementById('loadingState').classList.add('hidden');
+            document.getElementById('dashboardContent').classList.remove('hidden');
+        }
+
+        // Helper: Download CSV
+        function downloadCSV() {
+            if(!globalData || globalData.length === 0) return;
+            const csv = Papa.unparse(globalData);
+            const blob = new Blob(["\uFEFF"+csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", "KPI_Kusuman_Hospital.csv");
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
